@@ -148,7 +148,9 @@ button.danger{color:var(--crit);border-color:var(--crit)}
 @media (max-width:640px){.saverow{grid-template-columns:minmax(0,1fr)}}
 /* archivio */
 .arch{margin-top:20px}
-.archbar{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:8px}
+.archbar{display:grid;grid-template-columns:minmax(0,1fr) 200px auto auto;gap:8px}
+.renlist{margin:8px 0 0;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:6px;max-height:260px;overflow:auto;font-size:13px}
+.renlist div{padding:2px 0}.renlist s{opacity:.6}.renlist .skip{color:#a0522d}
 @media (max-width:640px){.archbar{grid-template-columns:minmax(0,1fr)}}
 .archlist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:4px}
 .archlist li{display:grid;grid-template-columns:minmax(0,1fr) 44px auto 88px auto;gap:6px 12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-2);font-size:14px}
@@ -388,7 +390,9 @@ window.RICETTARIO_ACCESS = new Promise(resolve => {
         <input type="text" id="archQ" placeholder="Cerca per codice, struttura o note" aria-label="Cerca nell'archivio">
         <select id="archMach" aria-label="Filtra per impianto"></select>
         <button type="button" id="archAllPdf" class="ghost">Scarica tutte (PDF)</button>
+        <button type="button" id="archRenBtn" class="ghost" hidden>Riordina nomi</button>
       </div>
+      <div id="archRen" hidden></div>
       <p class="hint" id="archAllMsg">Scarica un PDF per ogni ricetta dell'impianto scelto nel filtro (se è su "Tutti", quelle dell'impianto attuale).</p>
       <p class="note" id="archState">Caricamento archivio…</p>
       <ul class="archlist" id="archList"></ul>
@@ -1942,6 +1946,18 @@ function buildPdf(r, into){
 }
 
 // ================= ARCHIVIO RICETTE =================
+// Nome ricetta: prima le misure, poi il cliente. "HEINZ 305x4" → "305 x 4 HEINZ".
+// Se non c'è una misura (o ce n'è più di una) il nome resta com'è.
+const MISURA_RE = /(^|[^\d.,])(\d+(?:[.,]\d+)?)\s*[xX×*]\s*(\d+)(?:\s?mm\b)?(?![\d.,])/gi;
+function normCodice(raw){
+  const s = String(raw||'').replace(/\s+/g,' ').trim();
+  const all = [...s.matchAll(MISURA_RE)];
+  if(all.length!==1) return s;
+  const m = all[0], start = m.index + m[1].length, end = m.index + m[0].length;
+  const misura = `${m[2]} x ${m[3]}`;
+  const resto = (s.slice(0,start) + ' ' + s.slice(end)).replace(/\s+/g,' ').replace(/^[\s\-–·,;:/]+|[\s\-–·,;:/]+$/g,'').trim();
+  return resto ? `${misura} ${resto}` : misura;
+}
 function slug(s){ return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80) || 'lavoro'; }
 const nn = x => Number.isFinite(x) ? x : null;
 function jobState(){
@@ -1954,6 +1970,7 @@ async function saveToArchive(){
   if(!DB || !CAN_EDIT){ say('Non hai il permesso di salvare in archivio.'); return; }
   const r = LAST; if(!r || r.invalid){ say('Completa il lavoro prima di salvarlo.'); return; }
   const j = jobState(); if(!j.codice){ say('Scrivi il codice lavoro / cliente.'); $('jobCode').focus(); return; }
+  j.codice = normCodice(j.codice); $('jobCode').value = j.codice;
   const id = `${slug(j.codice)}--${CUR}`;
   const prev = (ARCH||[]).find(x=>x.id===id);
   const now = new Date().toISOString(), esito = $('saveEsito').value, note = $('saveNote').value.trim();
@@ -1967,6 +1984,52 @@ async function saveToArchive(){
     say(prev ? 'Ricetta aggiornata in archivio' : 'Ricetta salvata in archivio'); render();
   }catch(e){ say(e && e.code==='quota_exceeded' ? 'Archivio pieno: elimina qualche ricetta vecchia.' : 'Salvataggio non riuscito, riprova.'); }
   $('saveArch').disabled = false;
+}
+// Rinomina in blocco le ricette già salvate nel formato "misure + cliente" (anteprima, poi conferma)
+let REN_PLAN = null;
+function planRename(){
+  const ids = new Set((ARCH||[]).map(x=>x.id)), taken = new Set(), plan = [], skip = [];
+  for(const x of (ARCH||[])){
+    const nc = normCodice(x.codice);
+    if(!x.codice || nc===x.codice) continue;
+    const nid = `${slug(nc)}--${x.impianto}`;
+    if(nid!==x.id && (ids.has(nid) || taken.has(nid))){ skip.push({x, nc}); continue; }
+    taken.add(nid); plan.push({x, nc, nid});
+  }
+  return {plan, skip};
+}
+function showRename(){
+  const box = $('archRen');
+  if(!ARCH){ return; }
+  REN_PLAN = planRename();
+  const {plan, skip} = REN_PLAN;
+  if(!plan.length && !skip.length){ box.hidden = false; box.innerHTML = '<p class="hint">Tutti i nomi sono già nel formato "misure + cliente".</p>'; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="renlist">${plan.map(p=>`<div><s>${esc(p.x.codice)}</s> → <b>${esc(p.nc)}</b> <span class="a-sub">· ${esc(p.x.impianto)}</span></div>`).join('')}
+    ${skip.map(p=>`<div class="skip">${esc(p.x.codice)} (${esc(p.x.impianto)}): esiste già "${esc(p.nc)}", lasciata com'è</div>`).join('')}</div>
+    <p class="hint">${plan.length} ${plan.length===1?'ricetta da rinominare':'ricette da rinominare'}. Le ricette senza misura nel nome restano come sono.</p>
+    <div style="display:flex;gap:8px">${plan.length?`<button type="button" id="renGo">Rinomina ${plan.length}</button>`:''}<button type="button" class="ghost" id="renNo">Chiudi</button></div>`;
+  if($('renGo')) $('renGo').onclick = applyRename;
+  $('renNo').onclick = () => { box.hidden = true; box.innerHTML = ''; REN_PLAN = null; };
+}
+async function applyRename(){
+  if(!DB || !CAN_EDIT || !REN_PLAN) return;
+  const box = $('archRen'), {plan} = REN_PLAN; let ok = 0, ko = [];
+  $('renGo').disabled = true;
+  for(const p of plan){
+    const body = Object.assign({}, p.x); delete body.id; body.codice = p.nc;
+    try{
+      await DB.doc('ricette/'+p.nid).set(body);            // prima scrivo la nuova…
+      if(p.nid!==p.x.id) await DB.doc('ricette/'+p.x.id).delete(); // …poi tolgo la vecchia
+      if(LOADED && LOADED.id===p.x.id){ LOADED = Object.assign({}, LOADED, {id:p.nid, codice:p.nc}); if($('jobCode').value.trim()===p.x.codice) $('jobCode').value = p.nc; }
+      ok++;
+    }catch(e){ ko.push(p.x.codice); }
+    box.querySelector('.hint').textContent = `Rinominate ${ok} di ${plan.length}…`;
+  }
+  REN_PLAN = null;
+  box.innerHTML = `<p class="hint">Rinominate ${ok} ricette${ko.length?` · non riuscite: ${ko.map(esc).join(', ')} (riprova)`:''}.</p><button type="button" class="ghost" id="renNo">Chiudi</button>`;
+  $('renNo').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+  render();
 }
 function fillJobForm(x){
   const set = (i,v) => { $(i).value = v==null ? '' : v; };
@@ -2052,6 +2115,7 @@ $('saveArch').addEventListener('click', saveToArchive);
 $('archQ').addEventListener('input', renderArchive);
 $('archMach').addEventListener('change', renderArchive);
 $('archAllPdf').onclick = () => downloadAllPdf();
+$('archRenBtn').onclick = () => showRename();
 $('archList').addEventListener('click', async e => {
   const o = e.target.closest('[data-open]'); if(o){ openRecipe(o.dataset.open); return; }
   const d = e.target.closest('[data-del]'); if(!d || !DB || !CAN_EDIT) return;
@@ -2506,6 +2570,7 @@ new MutationObserver(lockReadOnly).observe(document.body, {childList:true, subtr
   const acc = await window.RICETTARIO_ACCESS;
   if(!acc){ renderArchive(); return; }
   CAN_EDIT = acc.canEdit; ACCESS_KNOWN = true;
+  $('archRenBtn').hidden = !CAN_EDIT;
   ME = acc.nome || ''; CAN_RIL = acc.ril==='edit'; CAN_RIL_VIEW = acc.ril==='view' || acc.ril==='edit'; RIL_DB = acc.rilDb || null;
   const db = acc.db;
   DB = db; renderArchive(); renderLzList(); lockReadOnly();

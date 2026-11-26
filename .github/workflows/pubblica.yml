@@ -28,6 +28,9 @@ jobs:
       - name: Test della struttura del ricettario (se fallisce, il sito non viene aggiornato)
         run: node tests/ricettario-struttura.test.mjs
 
+      - name: Test dei nomi ricetta (se fallisce, il sito non viene aggiornato)
+        run: node tests/ricettario-nomi.test.mjs
+
       - name: Prepara la cartella del sito (solo le pagine, nessun documento)
         run: |
           mkdir -p public
