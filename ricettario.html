@@ -153,7 +153,7 @@ button.danger{color:var(--crit);border-color:var(--crit)}
 .renlist div{padding:2px 0}.renlist s{opacity:.6}.renlist .skip{color:#a0522d}
 @media (max-width:640px){.archbar{grid-template-columns:minmax(0,1fr)}}
 .archlist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:4px}
-.archlist li{display:grid;grid-template-columns:minmax(0,1fr) 44px auto 88px auto;gap:6px 12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-2);font-size:14px}
+.archlist li{display:grid;grid-template-columns:62px minmax(0,1fr) 44px 104px 88px 200px;gap:6px 12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-2);font-size:14px}
 .archlist li:last-child{border-bottom:0}
 .archlist:empty{display:none}
 .a-main{min-width:0;display:grid;gap:1px}
@@ -161,9 +161,14 @@ button.danger{color:var(--crit);border-color:var(--crit)}
 .a-sub{font-family:var(--f-mono);font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .a-mach{font-family:var(--f-mono);font-weight:600;text-align:center}
 .a-date{font-family:var(--f-mono);font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.a-act{display:flex;gap:6px}
+.a-act{display:flex;gap:6px;justify-content:flex-end}
 .a-note{grid-column:1 / -1;font-size:13px;color:var(--ink-2)}
-@media (max-width:640px){.archlist li{grid-template-columns:minmax(0,1fr) auto}.a-date,.a-mach{display:none}.a-act{grid-column:1 / -1}}
+.a-tr{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10px;color:var(--ink-3);cursor:pointer;line-height:1.1;min-width:58px}
+.a-tr input{width:18px;height:18px;margin:0;cursor:pointer}
+.archlist li.tr-ok .a-main b{color:var(--ink-2)}
+.a-tr.on{color:#2e7d32;font-weight:600}
+#jobNote{width:100%;resize:vertical;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper,#fff);color:inherit}
+@media (max-width:640px){.archlist li{grid-template-columns:62px minmax(0,1fr) auto}.a-date,.a-mach{display:none}.a-act{grid-column:1 / -1}}
 /* dentro il gestionale */
 html,body{background:var(--bg)}
 .wrap{padding-block:18px 40px}
@@ -307,6 +312,10 @@ window.RICETTARIO_ACCESS = new Promise(resolve => {
         <div class="field">
           <label for="jobCode">Codice lavoro / cliente</label>
           <input type="text" id="jobCode" value="Esempio · caffè 250 g">
+        </div>
+        <div class="field">
+          <label for="jobNote">Nota per la scheda <span class="hint" style="display:inline">(stampata sul PDF)</span></label>
+          <textarea id="jobNote" rows="2" maxlength="600" placeholder="Es. controllare bordo lato operatore, anime nuove, avvisare capoturno…"></textarea>
         </div>
         <div class="field">
           <label for="struct">Struttura</label>
@@ -1596,7 +1605,7 @@ $('importFile').addEventListener('change', e=>{
   };
   rd.readAsText(f);
 });
-$('job').addEventListener('input', e=>{ if(e.target.name==='mach'){ setMachine(e.target.value); return; } if(e.target.id!=='jobCode'){ OV={}; LZ_LOADED=null; } render(); });
+$('job').addEventListener('input', e=>{ if(e.target.name==='mach'){ setMachine(e.target.value); return; } if(e.target.id==='jobNote') return; if(e.target.id!=='jobCode'){ OV={}; LZ_LOADED=null; } render(); });
 $('job').addEventListener('change', render);
 $('out').addEventListener('change', e=>{
   if(ACCESS_KNOWN && !CAN_EDIT) return;
@@ -1637,7 +1646,8 @@ $('pdfBtn').onclick = () => { if(LAST && !LAST.invalid) downloadPdf(LAST); };
 $('printBtn').onclick = () => { if(LAST && !LAST.invalid) printPdf(LAST); };
 $('copyBtn').onclick = () => {
   if(!LAST || LAST.invalid) return;
-  const txt = recipeText(LAST), fb = $('copyFallback');
+  const nt = $('jobNote').value.trim();
+  const txt = recipeText(LAST) + (nt ? `\nNOTE       ${nt}` : ''), fb = $('copyFallback');
   const ok = () => { $('copyToast').textContent = 'Ricetta copiata'; setTimeout(()=>$('copyToast').textContent='',2200); };
   const fail = () => { fb.hidden=false; fb.value=txt; fb.focus(); fb.select(); $('copyToast').textContent='Seleziona il testo e copialo'; };
   try{ navigator.clipboard.writeText(txt).then(ok, fail); }catch(e){ fail(); }
@@ -1930,6 +1940,20 @@ function buildPdf(r, into){
     return yy;
   };
   y = Math.max(col(M, y, L), col(M+CW+8, y, R)) + 1;
+  // nota scritta a mano nella ricetta
+  const nota = $('jobNote').value.trim();
+  if(nota){
+    doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+    const lines = doc.splitTextToSize(nota, W-2*M-6).slice(0, 12);
+    const h = 9 + lines.length*4.6;
+    if(y + 2 + h > 246){ doc.addPage(); y = 20; }
+    y += 2;
+    doc.setFillColor(255,248,225); doc.setDrawColor(200,150,40); doc.setLineWidth(0.4); doc.rect(M, y, W-2*M, h, 'FD');
+    ink(); doc.setFont('helvetica','bold'); doc.setFontSize(8.5); T('NOTE', M+3, y+5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+    lines.forEach((l, i) => T(l, M+3, y+10+i*4.6));
+    y += h;
+  }
   // riquadro per la prova a bordo macchina
   let yb = Math.max(y + 4, 250); if(yb > 262){ doc.addPage(); yb = 20; }
   doc.setDrawColor(21,32,31); doc.setLineWidth(0.3); doc.rect(M, yb, W-2*M, 30);
@@ -1961,7 +1985,7 @@ function normCodice(raw){
 function slug(s){ return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80) || 'lavoro'; }
 const nn = x => Number.isFinite(x) ? x : null;
 function jobState(){
-  return {codice:$('jobCode').value.trim(), impianto:CUR, modello:MACH[CUR].model, struttura:$('struct').value.trim(),
+  return {codice:$('jobCode').value.trim(), nota:$('jobNote').value.trim(), impianto:CUR, modello:MACH[CUR].model, struttura:$('struct').value.trim(),
     w:nn(num('w')), n:nn(Math.round(num('n'))), mode:document.querySelector('input[name=mode]:checked').value, target:nn(num('target')),
     core:parseFloat($('core').value), printed:$('printed').checked, mw:nn(num('mw')), ml:nn(num('ml')), md:nn(num('md')), ov:clone(OV)};
 }
@@ -1976,6 +2000,7 @@ async function saveToArchive(){
   const now = new Date().toISOString(), esito = $('saveEsito').value, note = $('saveNote').value.trim();
   const storia = [{data:now, esito, note}].concat(prev && Array.isArray(prev.storia) ? prev.storia : []).slice(0,20);
   const body = Object.assign(j, {esito, note, storia, creata:(prev && prev.creata) || now, aggiornata:now,
+    trasferita: !!(prev && prev.trasferita), trasferitaIl: (prev && prev.trasferitaIl) || null,
     sintesi:{T:+r.T.toFixed(1), v:Math.round(r.v), taper:Math.round(r.taper), rewA:+r.rewSetA.toFixed(2), knife:r.knife.type}});
   $('saveArch').disabled = true;
   try{
@@ -2033,7 +2058,7 @@ async function applyRename(){
 }
 function fillJobForm(x){
   const set = (i,v) => { $(i).value = v==null ? '' : v; };
-  set('jobCode', x.codice); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
+  set('jobCode', x.codice); set('jobNote', x.nota); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
   const cs = $('core'); if(![...cs.options].some(o=>+o.value===+x.core)) cs.add(new Option(`${x.core} mm`, x.core)); cs.value = String(x.core);
   $(x.mode==='D'?'modeD':'modeL').checked = true; $('printed').checked = !!x.printed;
   set('mw', x.mw); set('ml', x.ml); set('md', x.md);
@@ -2077,11 +2102,41 @@ async function downloadAllPdf(){
   }catch(e){ say(`Download interrotto dopo ${done} di ${files.length}: riprova.`); }
   finally{ btn.disabled = false; }
 }
+// Calcola la ricetta x dell'archivio senza toccare il lavoro aperto, e passa il risultato a fn
+function withRecipe(x, fn){
+  const keep = {job:jobState(), cur:CUR, cfg:CFG, loaded:LOADED, lz:LZ_LOADED};
+  try{
+    CUR = MACH[x.impianto] ? x.impianto : CUR; CFG = MACH[CUR].cfg; LOADED = null; LZ_LOADED = null;
+    fillJobForm(x);
+    let r; try{ r = compute(); }catch(e){ r = null; }
+    return (!r || r.invalid) ? null : fn(r);
+  } finally {
+    CUR = keep.cur; CFG = keep.cfg; fillJobForm(keep.job); LOADED = keep.loaded; LZ_LOADED = keep.lz; render();
+  }
+}
+async function downloadOnePdf(id){
+  const x = (ARCH||[]).find(d=>d.id===id); if(!x) return;
+  const st = $('archState');
+  const say = m => { st.hidden = false; st.textContent = m; clearTimeout(st._h); st._h = setTimeout(()=>{ st.hidden = true; }, 4000); };
+  if(!DL){ say('Download non disponibile qui.'); return; }
+  const f = withRecipe(x, r => { const {doc, fn} = buildPdf(r); return {fn, data: doc.output()}; });
+  if(!f){ say(`"${x.codice}": ricetta incompleta, aprila e completala prima di scaricarla.`); return; }
+  try{ await DL.save({filename: f.fn, data: f.data}); }catch(e){ say('Download non riuscito, riprova.'); }
+}
+async function setTrasferita(id, on, box){
+  const x = (ARCH||[]).find(d=>d.id===id);
+  if(!x || !DB || !CAN_EDIT){ if(box) box.checked = !!(x && x.trasferita); return; }
+  const body = Object.assign({}, x); delete body.id;
+  body.trasferita = !!on; body.trasferitaIl = on ? new Date().toISOString() : null;
+  if(box) box.disabled = true;
+  try{ await DB.doc('ricette/'+id).set(body); x.trasferita = body.trasferita; x.trasferitaIl = body.trasferitaIl; renderArchive(); }
+  catch(e){ if(box){ box.checked = !on; box.disabled = false; } const st = $('archState'); st.hidden = false; st.textContent = 'Non sono riuscito a segnare la ricetta, riprova.'; }
+}
 function openRecipe(id){
   const x = (ARCH||[]).find(d=>d.id===id); if(!x) return;
   if(MACH[x.impianto] && x.impianto!==CUR){ CUR = x.impianto; CFG = MACH[CUR].cfg; save(true); renderMachUI(); renderCalib(); }
   const set = (i,v) => { $(i).value = v==null ? '' : v; };
-  set('jobCode', x.codice); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
+  set('jobCode', x.codice); set('jobNote', x.nota); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
   const cs = $('core'); if(![...cs.options].some(o=>+o.value===+x.core)) cs.add(new Option(`${x.core} mm`, x.core)); cs.value = String(x.core);
   $(x.mode==='D'?'modeD':'modeL').checked = true; $('printed').checked = !!x.printed;
   set('mw', x.mw); set('ml', x.ml); set('md', x.md);
@@ -2098,16 +2153,18 @@ function renderArchive(){
   if(ARCH_ERR){ st.hidden = false; st.textContent = 'Archivio non raggiungibile in questo momento: ricarica la pagina.'; return; }
   if(ARCH===null){ st.hidden = false; st.textContent = 'Caricamento archivio…'; return; }
   const q = $('archQ').value.trim().toLowerCase(), only = $('archMach').value;
-  const rows = ARCH.filter(x => (!only || x.impianto===only) && (!q || `${x.codice} ${x.struttura} ${x.note||''}`.toLowerCase().includes(q)));
+  const rows = ARCH.filter(x => (!only || x.impianto===only) && (!q || `${x.codice} ${x.struttura} ${x.note||''} ${x.nota||''}`.toLowerCase().includes(q)));
   cnt.textContent = `${ARCH.length} ${ARCH.length===1?'ricetta':'ricette'}`;
   st.hidden = rows.length>0;
   st.textContent = ARCH.length ? 'Nessuna ricetta corrisponde alla ricerca.' : 'Archivio vuoto. Calcola una ricetta, fai la prova e premi "Salva in archivio": la ritrovi qui con l\'esito, pronta da riaprire al prossimo ordine.';
-  list.innerHTML = rows.map(x => `<li>
+  list.innerHTML = rows.map(x => `<li class="${x.trasferita?'tr-ok':''}">
+      <label class="a-tr${x.trasferita?' on':''}" title="${x.trasferita && x.trasferitaIl ? 'Trasferita il '+fmtD(x.trasferitaIl) : 'Segna come trasferita'}"><input type="checkbox" data-tr="${esc(x.id)}" ${x.trasferita?'checked':''} ${CAN_EDIT?'':'disabled'}>Trasferita</label>
       <div class="a-main"><b>${esc(x.codice)}</b><span class="a-sub">${esc(x.struttura)} · ${nf(x.n)} × ${nf(x.w,1)} mm</span></div>
       <span class="a-mach" title="Impianto">${esc(x.impianto)}</span>
       <span class="esito e-${esc(x.esito||'prova')}">${ESITI[x.esito]||'da provare'}</span>
       <span class="a-date">${fmtD(x.aggiornata)}</span>
-      <div class="a-act"><button type="button" class="ghost sm" data-open="${esc(x.id)}">Apri</button>${CAN_EDIT ? `<button type="button" class="ghost sm danger" data-del="${esc(x.id)}">${DEL_ARM===x.id?'Conferma':'Elimina'}</button>` : ''}</div>
+      <div class="a-act"><button type="button" class="ghost sm" data-open="${esc(x.id)}">Apri</button><button type="button" class="ghost sm" data-pdf="${esc(x.id)}" title="Scarica la scheda PDF di questa ricetta">PDF</button>${CAN_EDIT ? `<button type="button" class="ghost sm danger" data-del="${esc(x.id)}">${DEL_ARM===x.id?'Conferma':'Elimina'}</button>` : ''}</div>
+      ${x.nota ? `<div class="a-note"><b>Nota scheda:</b> ${esc(x.nota)}</div>` : ''}
       ${x.note ? `<div class="a-note">${esc(x.note)}</div>` : ''}
     </li>`).join('');
 }
@@ -2116,8 +2173,11 @@ $('archQ').addEventListener('input', renderArchive);
 $('archMach').addEventListener('change', renderArchive);
 $('archAllPdf').onclick = () => downloadAllPdf();
 $('archRenBtn').onclick = () => showRename();
+$('archList').addEventListener('change', e => { const b = e.target.closest('[data-tr]'); if(b) setTrasferita(b.dataset.tr, b.checked, b); });
 $('archList').addEventListener('click', async e => {
   const o = e.target.closest('[data-open]'); if(o){ openRecipe(o.dataset.open); return; }
+  const pd = e.target.closest('[data-pdf]'); if(pd){ downloadOnePdf(pd.dataset.pdf); return; }
+  if(e.target.closest('[data-tr]')) return;
   const d = e.target.closest('[data-del]'); if(!d || !DB || !CAN_EDIT) return;
   const id = d.dataset.del;
   if(DEL_ARM!==id){ DEL_ARM = id; renderArchive(); setTimeout(()=>{ if(DEL_ARM===id){ DEL_ARM = null; renderArchive(); } }, 4000); return; }
@@ -2223,7 +2283,7 @@ function lzStation(){
 }
 function lzSetJob(x, codice){
   const set = (i,v) => { $(i).value = v==null ? '' : v; };
-  set('jobCode', codice); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
+  set('jobCode', codice); set('jobNote', x.nota); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
   if(x.core){ const cs = $('core'); if(![...cs.options].some(o=>+o.value===+x.core)) cs.add(new Option(`${x.core} mm`, x.core)); cs.value = String(x.core); }
   $(x.mode==='D'?'modeD':'modeL').checked = true; $('printed').checked = !!x.printed;
   set('mw', x.mw); set('ml', x.ml); set('md', x.md);
