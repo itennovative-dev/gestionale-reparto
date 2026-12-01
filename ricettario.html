@@ -153,7 +153,7 @@ button.danger{color:var(--crit);border-color:var(--crit)}
 .renlist div{padding:2px 0}.renlist s{opacity:.6}.renlist .skip{color:#a0522d}
 @media (max-width:640px){.archbar{grid-template-columns:minmax(0,1fr)}}
 .archlist{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:4px}
-.archlist li{display:grid;grid-template-columns:62px minmax(0,1fr) 44px 104px 88px 200px;gap:6px 12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-2);font-size:14px}
+.archlist li{display:grid;grid-template-columns:62px minmax(0,1fr) 78px 104px 88px 200px;gap:6px 12px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-2);font-size:14px}
 .archlist li:last-child{border-bottom:0}
 .archlist:empty{display:none}
 .a-main{min-width:0;display:grid;gap:1px}
@@ -163,6 +163,8 @@ button.danger{color:var(--crit);border-color:var(--crit)}
 .a-date{font-family:var(--f-mono);font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .a-act{display:flex;gap:6px;justify-content:flex-end}
 .a-note{grid-column:1 / -1;font-size:13px;color:var(--ink-2)}
+.archlist li.a-sep{display:block;padding:7px 12px;background:var(--surface-2);font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.archlist li.a-sep span{color:var(--ink-3);font-weight:400;margin-left:4px}
 .a-tr{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10px;color:var(--ink-3);cursor:pointer;line-height:1.1;min-width:58px}
 .a-tr input{width:18px;height:18px;margin:0;cursor:pointer}
 .archlist li.tr-ok .a-main b{color:var(--ink-2)}
@@ -399,7 +401,7 @@ window.RICETTARIO_ACCESS = new Promise(resolve => {
         <input type="text" id="archQ" placeholder="Cerca per codice, struttura o note" aria-label="Cerca nell'archivio">
         <select id="archMach" aria-label="Filtra per impianto"></select>
         <button type="button" id="archAllPdf" class="ghost">Scarica tutte (PDF)</button>
-        <button type="button" id="archRenBtn" class="ghost" hidden>Riordina nomi</button>
+        <button type="button" id="archRenBtn" class="ghost" hidden>Riordina archivio</button>
       </div>
       <div id="archRen" hidden></div>
       <p class="hint" id="archAllMsg">Scarica un PDF per ogni ricetta dell'impianto scelto nel filtro (se è su "Tutti", quelle dell'impianto attuale).</p>
@@ -624,6 +626,11 @@ const PANEL = {'115':'laem','116':'laem','118':'laem','100':'tb306','119':'tb610
 // Press.% Vel. e Press.% Diam. ci sono, ma sulla pagina AVVOLGITORI. Svolgitore in N, tiro finale riferito alla bobina prodotta. Il taper resta nel calcolo: tiro finale = tiro iniziale × (1 − taper).
 const TIRO_IF = {'115':true};
 const isTIF = (m = CUR) => !!TIRO_IF[m];
+// Impianti con gli stessi parametri: le ricette in archivio sono condivise (una sola ricetta per 116 e 118)
+const ARCH_GROUP = {'116':'116-118','118':'116-118'};
+const archKey = m => ARCH_GROUP[m] || m;
+const archLabel = m => ARCH_GROUP[m] ? ARCH_GROUP[m].replace('-',' / ') : m;
+const sameArch = (a, b) => archKey(a)===archKey(b);
 // Dati di targa dal manuale Euromac TB 3.06: velocità max 450 m/min, Ø max avvolgimento 600 mm.
 const MACH_DEFAULTS = {'100':{vmax:450, dmax:600, rampUp:200, rampDn:80}, '119':{vmax:600, dmax:1000, wmax:1500}};
 const newMach = id => ({model:DEFAULT_MODEL[id], cfg:Object.assign(clone(DEFAULT_CFG), MACH_DEFAULTS[id]||{}), log:[]});
@@ -1410,7 +1417,7 @@ function buildXlsx(rows, cols, merges){
 function recipeWorkbook(r){
   const today = new Date().toLocaleDateString('it-IT');
   const rows = [
-    [{v:`RICETTA TAGLIO · IMPIANTO ${CUR} · ${MACH[CUR].model}`,s:1}],
+    [{v:`RICETTA TAGLIO · IMPIANTO ${archLabel(CUR)} · ${MACH[CUR].model}`,s:1}],
     [{v:'Lavoro',s:4},$('jobCode').value,'',{v:'Data',s:4},today],
     [],
     ['Sezione','Parametro','Valore','Unità','Origine','Valore calcolato'].map(v=>({v,s:2}))
@@ -1433,7 +1440,7 @@ async function downloadXlsx(r){
   if(!DL){ t.textContent = 'Download non disponibile qui: usa Copia ricetta.'; return; }
   const {blob, today} = recipeWorkbook(r);
   const safe = ($('jobCode').value || 'lavoro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 _.-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60) || 'lavoro';
-  const fn = `Ricetta impianto ${CUR} - ${safe} - ${today.replace(/\//g,'-')}.xlsx`;
+  const fn = `Ricetta impianto ${archKey(CUR)} - ${safe} - ${today.replace(/\//g,'-')}.xlsx`;
   try{
     await DL.save({filename: fn, data: blob});
     t.textContent = 'File Excel pronto'; setTimeout(()=>t.textContent='',2500);
@@ -1448,7 +1455,7 @@ function recipeTextTB(r){
   const m = k => OV[k]!=null ? ' (manuale)' : '', car = carFromTaper(r.taper, r.Dco, r.D), nb = CFG.rollNperBar > 0;
   const rb = N => nb ? `${nf(N/CFG.rollNperBar,1)} bar` : `${nf(N)} N`;
   return [
-    `RICETTA IMPIANTO ${CUR} · ${MACH[CUR].model} · ${$('jobCode').value}`,
+    `RICETTA IMPIANTO ${archLabel(CUR)} · ${MACH[CUR].model} · ${$('jobCode').value}`,
     `Struttura: ${$('struct').value}  (${nf(r.T,1)} µm, ${nf(r.G,1)} g/m²)`,
     `Taglio: ${r.n} × ${nf(r.w,1)} mm su madre ${nf(r.Wm)} mm · ${r.knife.type}${m('knife')}`,
     `SVOLGITORE (PU3)   Tensione ${nf(unwToPanel(r.unw,r.Wm),unwDec())} ${CFG.unit}${m('unw')}`,
@@ -1465,7 +1472,7 @@ function recipeTextT6(r){
   const sh = Math.max(0, Math.min(0.95, CFG.periShare/100)), lv = (tot, k) => k ? tot/k/2 : 0;
   const fl = N => nb ? `${nf(N/CFG.rollNperBar,1)} bar` : `${nf(N)} N`;
   return [
-    `RICETTA IMPIANTO ${CUR} · ${MACH[CUR].model} · ${$('jobCode').value}`,
+    `RICETTA IMPIANTO ${archLabel(CUR)} · ${MACH[CUR].model} · ${$('jobCode').value}`,
     `Struttura: ${$('struct').value}  (${nf(r.T,1)} µm, ${nf(r.G,1)} g/m²)`,
     `Taglio: ${r.n} × ${nf(r.w,1)} mm su madre ${nf(r.Wm)} mm · ${r.knife.type}${m('knife')} (tipo taglio ${r.knife.type.startsWith('Lame circolari')?'COLTELLI':'LAMETTE'})`,
     `SVOLGITORE    Tensione ${nf(unwToPanel(r.unw,r.Wm),unwDec())} ${CFG.unit}${m('unw')}`,
@@ -1483,7 +1490,7 @@ function recipeText(r){
   const U = CFG.unit, m = k => OV[k]!=null ? ` (${lzOvWord(k)})` : '', lzab = lzCurAb();
   const endA = isTIF() ? r.finA*r.wA/10 : r.rewA*(1-r.taper/100), endB = isTIF() ? r.finB*r.wB/10 : r.rewB*(1-r.taper/100);
   const lines = [
-    `RICETTA IMPIANTO ${CUR} · ${MACH[CUR].model} · ${$('jobCode').value}`,
+    `RICETTA IMPIANTO ${archLabel(CUR)} · ${MACH[CUR].model} · ${$('jobCode').value}`,
     `Struttura: ${$('struct').value}  (${nf(r.T,1)} µm, ${nf(r.G,1)} g/m²)`,
     `Taglio: ${r.n} × ${nf(r.w,1)} mm su madre ${nf(r.Wm)} mm, rifilo ${nf(Math.max(0,r.trim),1)} mm/lato · ${r.knife.type}${m('knife')}`,
     lzab && LASER_UNITS[CUR] ? `LASER       ${LASER_UNITS[CUR]} · ${LZ_TIPI[lzab.tipo]||''} · programma n° ${lzab.prog||'—'}${lzab.posizione?` · ${lzab.posizione}`:''} · ricetta ${LZ_STATI[lzab.stato]||'in prova'} v${lzab.versione||1}` : '',
@@ -1545,7 +1552,7 @@ document.getElementById('calib').addEventListener('change', e=>{
 });
 function renderMachUI(){
   $('machSeg').innerHTML = ['LAEM','Euromac'].map(f=>`<div class="machrow"><span class="fam">${f}</span><div class="seg" style="grid-template-columns:repeat(${MACH_IDS.filter(id=>FAMILY[id]===f).length},1fr)" role="radiogroup" aria-label="Impianti ${f}">${MACH_IDS.filter(id=>FAMILY[id]===f).map(id=>`<input type="radio" name="mach" id="mach_${id}" value="${id}"${id===CUR?' checked':''}><label for="mach_${id}">${id}</label>`).join('')}</div></div>`).join('');
-  const am = $('archMach'); if(am){ const v = am.value; am.innerHTML = `<option value="">Tutti gli impianti</option>${MACH_IDS.map(id=>`<option value="${id}">Impianto ${id}</option>`).join('')}`; am.value = v; }
+  const am = $('archMach'); if(am){ const v = am.value; am.innerHTML = `<option value="">Tutti gli impianti</option>${[...new Set(MACH_IDS.map(archKey))].map(k=>`<option value="${k}">Impianto ${archLabel(k)}</option>`).join('')}`; am.value = [...am.options].some(o=>o.value===v) ? v : ''; }
   $('machEyebrow').textContent = `Impianto ${CUR} · ${MACH[CUR].model} · reparto taglio`;
   document.querySelectorAll('.calMach').forEach(el=>el.textContent=CUR);
   $('machModel').value = MACH[CUR].model;
@@ -1845,7 +1852,7 @@ function buildPdf(r, into){
   // intestazione
   doc.setFillColor(29,92,138); doc.rect(0,0,W,24,'F');
   doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(16);
-  T(`RICETTA TAGLIO · IMPIANTO ${CUR}`, M, 11);
+  T(`RICETTA TAGLIO · IMPIANTO ${archLabel(CUR)}`, M, 11);
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
   T(`${MACH[CUR].model}`, M, 18);
   // lavoro
@@ -1965,7 +1972,7 @@ function buildPdf(r, into){
   grey(); doc.setFontSize(7.5);
   T('Valori di partenza calcolati dal materiale: confermali con la prova e riporta le correzioni nell\'archivio ricette.', M, 290);
   const safe = ($('jobCode').value || 'lavoro').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 _.-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60) || 'lavoro';
-  const fn = `Scheda impianto ${CUR} - ${safe} - ${new Date().toLocaleDateString('it-IT').replace(/\//g,'-')}.pdf`;
+  const fn = `Scheda impianto ${archKey(CUR)} - ${safe} - ${new Date().toLocaleDateString('it-IT').replace(/\//g,'-')}.pdf`;
   return {doc, fn};
 }
 
@@ -1995,7 +2002,7 @@ async function saveToArchive(){
   const r = LAST; if(!r || r.invalid){ say('Completa il lavoro prima di salvarlo.'); return; }
   const j = jobState(); if(!j.codice){ say('Scrivi il codice lavoro / cliente.'); $('jobCode').focus(); return; }
   j.codice = normCodice(j.codice); $('jobCode').value = j.codice;
-  const id = `${slug(j.codice)}--${CUR}`;
+  const id = `${slug(j.codice)}--${archKey(CUR)}`;
   const prev = (ARCH||[]).find(x=>x.id===id);
   const now = new Date().toISOString(), esito = $('saveEsito').value, note = $('saveNote').value.trim();
   const storia = [{data:now, esito, note}].concat(prev && Array.isArray(prev.storia) ? prev.storia : []).slice(0,20);
@@ -2014,10 +2021,14 @@ async function saveToArchive(){
 let REN_PLAN = null;
 function planRename(){
   const ids = new Set((ARCH||[]).map(x=>x.id)), taken = new Set(), plan = [], skip = [];
-  for(const x of (ARCH||[])){
+  // a parità di destinazione (stessa ricetta salvata su 116 e su 118) passa prima quella provata "ok", poi la più recente
+  const rank = x => (x.esito==='ok' ? 0 : 1);
+  const cand = (ARCH||[]).slice().sort((a,b) => rank(a)-rank(b) || String(b.aggiornata||'').localeCompare(String(a.aggiornata||'')));
+  for(const x of cand){
+    if(!x.codice) continue;
     const nc = normCodice(x.codice);
-    if(!x.codice || nc===x.codice) continue;
-    const nid = `${slug(nc)}--${x.impianto}`;
+    const nid = `${slug(nc)}--${archKey(x.impianto)}`;
+    if(nc===x.codice && nid===x.id) continue;
     if(nid!==x.id && (ids.has(nid) || taken.has(nid))){ skip.push({x, nc}); continue; }
     taken.add(nid); plan.push({x, nc, nid});
   }
@@ -2028,12 +2039,12 @@ function showRename(){
   if(!ARCH){ return; }
   REN_PLAN = planRename();
   const {plan, skip} = REN_PLAN;
-  if(!plan.length && !skip.length){ box.hidden = false; box.innerHTML = '<p class="hint">Tutti i nomi sono già nel formato "misure + cliente".</p>'; return; }
+  if(!plan.length && !skip.length){ box.hidden = false; box.innerHTML = '<p class="hint">Archivio già in ordine: nomi nel formato "misure + cliente" e ricette di 116 e 118 condivise.</p>'; return; }
   box.hidden = false;
-  box.innerHTML = `<div class="renlist">${plan.map(p=>`<div><s>${esc(p.x.codice)}</s> → <b>${esc(p.nc)}</b> <span class="a-sub">· ${esc(p.x.impianto)}</span></div>`).join('')}
-    ${skip.map(p=>`<div class="skip">${esc(p.x.codice)} (${esc(p.x.impianto)}): esiste già "${esc(p.nc)}", lasciata com'è</div>`).join('')}</div>
-    <p class="hint">${plan.length} ${plan.length===1?'ricetta da rinominare':'ricette da rinominare'}. Le ricette senza misura nel nome restano come sono.</p>
-    <div style="display:flex;gap:8px">${plan.length?`<button type="button" id="renGo">Rinomina ${plan.length}</button>`:''}<button type="button" class="ghost" id="renNo">Chiudi</button></div>`;
+  box.innerHTML = `<div class="renlist">${plan.map(p=>`<div>${p.nc===p.x.codice ? `<b>${esc(p.nc)}</b>` : `<s>${esc(p.x.codice)}</s> → <b>${esc(p.nc)}</b>`} <span class="a-sub">· ${esc(p.x.impianto)}${archKey(p.x.impianto)!==p.x.impianto ? ` → ${esc(archLabel(p.x.impianto))}` : ''}</span></div>`).join('')}
+    ${skip.map(p=>`<div class="skip">${esc(p.x.codice)} (${esc(p.x.impianto)}): esiste già "${esc(p.nc)}" su ${esc(archLabel(p.x.impianto))}, lasciata com'è: aprile tutte e due e tieni quella giusta</div>`).join('')}</div>
+    <p class="hint">${plan.length} ${plan.length===1?'ricetta da sistemare':'ricette da sistemare'}: nome con le misure davanti e ricette di 116 e 118 condivise. Le ricette senza misura nel nome tengono il loro nome.</p>
+    <div style="display:flex;gap:8px">${plan.length?`<button type="button" id="renGo">Sistema ${plan.length}</button>`:''}<button type="button" class="ghost" id="renNo">Chiudi</button></div>`;
   if($('renGo')) $('renGo').onclick = applyRename;
   $('renNo').onclick = () => { box.hidden = true; box.innerHTML = ''; REN_PLAN = null; };
 }
@@ -2049,10 +2060,10 @@ async function applyRename(){
       if(LOADED && LOADED.id===p.x.id){ LOADED = Object.assign({}, LOADED, {id:p.nid, codice:p.nc}); if($('jobCode').value.trim()===p.x.codice) $('jobCode').value = p.nc; }
       ok++;
     }catch(e){ ko.push(p.x.codice); }
-    box.querySelector('.hint').textContent = `Rinominate ${ok} di ${plan.length}…`;
+    box.querySelector('.hint').textContent = `Sistemate ${ok} di ${plan.length}…`;
   }
   REN_PLAN = null;
-  box.innerHTML = `<p class="hint">Rinominate ${ok} ricette${ko.length?` · non riuscite: ${ko.map(esc).join(', ')} (riprova)`:''}.</p><button type="button" class="ghost" id="renNo">Chiudi</button>`;
+  box.innerHTML = `<p class="hint">Sistemate ${ok} ricette${ko.length?` · non riuscite: ${ko.map(esc).join(', ')} (riprova)`:''}.</p><button type="button" class="ghost" id="renNo">Chiudi</button>`;
   $('renNo').onclick = () => { box.hidden = true; box.innerHTML = ''; };
   render();
 }
@@ -2069,15 +2080,15 @@ async function downloadAllPdf(){
   const say = m => { $('archAllMsg').textContent = m; };
   if(!DL){ say('Download non disponibile qui.'); return; }
   if(!ARCH){ say('Archivio non ancora caricato.'); return; }
-  const id = $('archMach').value || CUR;
-  if(!MACH[id]){ say('Scegli un impianto.'); return; }
-  const list = ARCH.filter(x => x.impianto===id).sort((a,b) => String(a.codice||'').localeCompare(String(b.codice||''), 'it', {numeric:true}));
-  if(!list.length){ say(`Nessuna ricetta in archivio per l'impianto ${id}.`); return; }
+  const id = $('archMach').value || archKey(CUR);
+  const list = ARCH.filter(x => archKey(x.impianto)===id).sort((a,b) => (+a.w||0)-(+b.w||0) || String(a.codice||'').localeCompare(String(b.codice||''), 'it', {numeric:true}));
+  if(!list.length){ say(`Nessuna ricetta in archivio per l'impianto ${archLabel(id)}.`); return; }
   const keep = {job:jobState(), cur:CUR, cfg:CFG, loaded:LOADED, lz:LZ_LOADED};
   const files = [], skip = [];
   try{
-    CUR = id; CFG = MACH[id].cfg; LOADED = null; LZ_LOADED = null;
+    LOADED = null; LZ_LOADED = null;
     for(const x of list){
+      CUR = sameArch(x.impianto, keep.cur) ? keep.cur : (MACH[x.impianto] ? x.impianto : keep.cur); CFG = MACH[CUR].cfg;
       fillJobForm(x);
       let r; try{ r = compute(); }catch(e){ r = null; }
       if(!r || r.invalid){ skip.push(x.codice || '(senza codice)'); continue; }
@@ -2106,7 +2117,7 @@ async function downloadAllPdf(){
 function withRecipe(x, fn){
   const keep = {job:jobState(), cur:CUR, cfg:CFG, loaded:LOADED, lz:LZ_LOADED};
   try{
-    CUR = MACH[x.impianto] ? x.impianto : CUR; CFG = MACH[CUR].cfg; LOADED = null; LZ_LOADED = null;
+    CUR = sameArch(x.impianto, CUR) ? CUR : (MACH[x.impianto] ? x.impianto : CUR); CFG = MACH[CUR].cfg; LOADED = null; LZ_LOADED = null;
     fillJobForm(x);
     let r; try{ r = compute(); }catch(e){ r = null; }
     return (!r || r.invalid) ? null : fn(r);
@@ -2134,7 +2145,7 @@ async function setTrasferita(id, on, box){
 }
 function openRecipe(id){
   const x = (ARCH||[]).find(d=>d.id===id); if(!x) return;
-  if(MACH[x.impianto] && x.impianto!==CUR){ CUR = x.impianto; CFG = MACH[CUR].cfg; save(true); renderMachUI(); renderCalib(); }
+  if(MACH[x.impianto] && !sameArch(x.impianto, CUR)){ CUR = x.impianto; CFG = MACH[CUR].cfg; save(true); renderMachUI(); renderCalib(); }
   const set = (i,v) => { $(i).value = v==null ? '' : v; };
   set('jobCode', x.codice); set('jobNote', x.nota); set('struct', x.struttura); set('w', x.w); set('n', x.n); set('target', x.target);
   const cs = $('core'); if(![...cs.options].some(o=>+o.value===+x.core)) cs.add(new Option(`${x.core} mm`, x.core)); cs.value = String(x.core);
@@ -2153,20 +2164,26 @@ function renderArchive(){
   if(ARCH_ERR){ st.hidden = false; st.textContent = 'Archivio non raggiungibile in questo momento: ricarica la pagina.'; return; }
   if(ARCH===null){ st.hidden = false; st.textContent = 'Caricamento archivio…'; return; }
   const q = $('archQ').value.trim().toLowerCase(), only = $('archMach').value;
-  const rows = ARCH.filter(x => (!only || x.impianto===only) && (!q || `${x.codice} ${x.struttura} ${x.note||''} ${x.nota||''}`.toLowerCase().includes(q)));
+  const match = ARCH.filter(x => (!only || archKey(x.impianto)===only) && (!q || `${x.codice} ${x.struttura} ${x.note||''} ${x.nota||''}`.toLowerCase().includes(q)));
+  // in cima quelle da trasferire (le più recenti prima), sotto le trasferite in ordine di fascia, dalla più piccola
+  const daTr = match.filter(x => !x.trasferita);
+  const tr = match.filter(x => x.trasferita).sort((a,b) => (+a.w||0)-(+b.w||0) || (+a.n||0)-(+b.n||0) || String(a.codice||'').localeCompare(String(b.codice||''), 'it', {numeric:true}));
+  const rows = [...daTr, ...tr];
   cnt.textContent = `${ARCH.length} ${ARCH.length===1?'ricetta':'ricette'}`;
   st.hidden = rows.length>0;
   st.textContent = ARCH.length ? 'Nessuna ricetta corrisponde alla ricerca.' : 'Archivio vuoto. Calcola una ricetta, fai la prova e premi "Salva in archivio": la ritrovi qui con l\'esito, pronta da riaprire al prossimo ordine.';
-  list.innerHTML = rows.map(x => `<li class="${x.trasferita?'tr-ok':''}">
+  const sep = (t, n) => `<li class="a-sep">${t} <span>${n}</span></li>`;
+  const row = x => `<li class="${x.trasferita?'tr-ok':''}">
       <label class="a-tr${x.trasferita?' on':''}" title="${x.trasferita && x.trasferitaIl ? 'Trasferita il '+fmtD(x.trasferitaIl) : 'Segna come trasferita'}"><input type="checkbox" data-tr="${esc(x.id)}" ${x.trasferita?'checked':''} ${CAN_EDIT?'':'disabled'}>Trasferita</label>
       <div class="a-main"><b>${esc(x.codice)}</b><span class="a-sub">${esc(x.struttura)} · ${nf(x.n)} × ${nf(x.w,1)} mm</span></div>
-      <span class="a-mach" title="Impianto">${esc(x.impianto)}</span>
+      <span class="a-mach" title="${ARCH_GROUP[x.impianto] ? `Ricetta condivisa ${esc(archLabel(x.impianto))} (salvata sul ${esc(x.impianto)})` : 'Impianto'}">${esc(archLabel(x.impianto))}</span>
       <span class="esito e-${esc(x.esito||'prova')}">${ESITI[x.esito]||'da provare'}</span>
       <span class="a-date">${fmtD(x.aggiornata)}</span>
       <div class="a-act"><button type="button" class="ghost sm" data-open="${esc(x.id)}">Apri</button><button type="button" class="ghost sm" data-pdf="${esc(x.id)}" title="Scarica la scheda PDF di questa ricetta">PDF</button>${CAN_EDIT ? `<button type="button" class="ghost sm danger" data-del="${esc(x.id)}">${DEL_ARM===x.id?'Conferma':'Elimina'}</button>` : ''}</div>
       ${x.nota ? `<div class="a-note"><b>Nota scheda:</b> ${esc(x.nota)}</div>` : ''}
       ${x.note ? `<div class="a-note">${esc(x.note)}</div>` : ''}
-    </li>`).join('');
+    </li>`;
+  list.innerHTML = (daTr.length ? sep('Da trasferire', daTr.length) + daTr.map(row).join('') : '') + (tr.length ? sep('Trasferite · in ordine di fascia', tr.length) + tr.map(row).join('') : '');
 }
 $('saveArch').addEventListener('click', saveToArchive);
 $('archQ').addEventListener('input', renderArchive);
