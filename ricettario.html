@@ -404,7 +404,7 @@ window.RICETTARIO_ACCESS = new Promise(resolve => {
         <button type="button" id="archRenBtn" class="ghost" hidden>Riordina archivio</button>
       </div>
       <div id="archRen" hidden></div>
-      <p class="hint" id="archAllMsg">Scarica un PDF per ogni ricetta dell'impianto scelto nel filtro (se è su "Tutti", quelle dell'impianto attuale).</p>
+      <p class="hint" id="archAllMsg">Scarica un PDF per ogni ricetta dell'impianto scelto nel filtro (se è su "Tutti", quelle dell'impianto attuale): ti chiede in quale cartella salvarle.</p>
       <p class="note" id="archState">Caricamento archivio…</p>
       <ul class="archlist" id="archList"></ul>
       <p class="hint">Archivio, taratura e limiti degli impianti sono visibili solo a chi ha accesso al ricettario nel gestionale.</p>
@@ -604,13 +604,37 @@ function lzNextVersion(ab){ return ab && Number.isFinite(lzNum(ab.versione)) ? l
 let OV = {};
 let CAN_EDIT = false; // permesso di modifica del ricettario nel gestionale (vedi RICETTARIO_ACCESS)
 let LAST = null, DL = null;
-// Aperto fuori da Claude (file sul PC): download diretto del browser.
-if(!window.claude) DL = {save: async ({filename, data}) => {
-  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+// Aperto fuori da Claude (gestionale nel browser): su Chrome/Edge si sceglie dove salvare
+// (finestra "Salva con nome" per un file, scelta della cartella per "Scarica tutte"); altrove download normale.
+const CAN_PICK = typeof window.showSaveFilePicker === 'function' && typeof window.showDirectoryPicker === 'function';
+const FILE_TYPES = {pdf:{description:'Scheda PDF', accept:{'application/pdf':['.pdf']}},
+  xlsx:{description:'File Excel', accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}},
+  json:{description:'File JSON', accept:{'application/json':['.json']}}};
+const isAbort = e => e && (e.name === 'AbortError' || e.code === 'declined');
+function plainDownload(filename, blob){
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+async function writeHandle(h, blob){ const w = await h.createWritable(); await w.write(blob); await w.close(); }
+if(!window.claude) DL = {save: async ({filename, data}) => {
+  const blob = data instanceof Blob ? data : new Blob([data]);
+  if(CAN_PICK){
+    const ext = (filename.split('.').pop() || '').toLowerCase();
+    let h;
+    try{ h = await window.showSaveFilePicker({suggestedName: filename, id:'ricettario', startIn:'documents', types: FILE_TYPES[ext] ? [FILE_TYPES[ext]] : undefined}); }
+    catch(e){ if(isAbort(e)){ const x = new Error('annullato'); x.code = 'declined'; throw x; } h = null; } // finestra non disponibile qui: download normale
+    if(h){ await writeHandle(h, blob); return {status:'saved'}; }
+  }
+  plainDownload(filename, blob);
   return {status:'saved'};
 }};
+// Scelta della cartella per "Scarica tutte": va chiamata subito al clic (prima di altre attese)
+async function pickFolder(){
+  if(window.claude || !CAN_PICK) return null;
+  try{ return await window.showDirectoryPicker({id:'ricettario', mode:'readwrite', startIn:'documents'}); }
+  catch(e){ if(isAbort(e)) throw e; return null; }
+}
 (async () => {
   try{ const c = window.claude && await window.claude.use('downloads'); if(c){ DL = c; ['xlsBtn','pdfBtn'].forEach(i=>{ const b=document.getElementById(i); if(b) b.hidden=false; }); const cb=document.getElementById('copyBtn'); if(cb) cb.className='ghost'; } }catch(e){}
 })();
@@ -2080,6 +2104,8 @@ async function downloadAllPdf(){
   const say = m => { $('archAllMsg').textContent = m; };
   if(!DL){ say('Download non disponibile qui.'); return; }
   if(!ARCH){ say('Archivio non ancora caricato.'); return; }
+  let dir = null;
+  try{ dir = await pickFolder(); }catch(e){ say('Scaricamento annullato.'); return; }
   const id = $('archMach').value || archKey(CUR);
   const list = ARCH.filter(x => archKey(x.impianto)===id).sort((a,b) => (+a.w||0)-(+b.w||0) || String(a.codice||'').localeCompare(String(b.codice||''), 'it', {numeric:true}));
   if(!list.length){ say(`Nessuna ricetta in archivio per l'impianto ${archLabel(id)}.`); return; }
@@ -2105,11 +2131,12 @@ async function downloadAllPdf(){
   let done = 0;
   try{
     for(const f of files){
-      say(`Scarico ${done+1} di ${files.length}…`);
-      await DL.save({filename: f.fn, data: f.data}); done++;
-      await new Promise(res => setTimeout(res, 450)); // pausa tra un file e l'altro, altrimenti il browser ne scarta qualcuno
+      say(`Salvo ${done+1} di ${files.length}…`);
+      if(dir){ await writeHandle(await dir.getFileHandle(f.fn, {create:true}), f.data); }
+      else { await DL.save({filename: f.fn, data: f.data}); await new Promise(res => setTimeout(res, 450)); } // pausa: altrimenti il browser ne scarta qualcuno
+      done++;
     }
-    say(`${done} ${done===1?'scheda scaricata':'schede scaricate'}, un PDF per ricetta${skip.length?` · saltate perché incomplete: ${skip.join(', ')}`:''}. Se ne vedi meno, consenti al browser i download multipli per questo sito e riprova.`);
+    say(`${done} ${done===1?'scheda salvata':'schede salvate'}${dir ? ` nella cartella "${dir.name}"` : ''}, un PDF per ricetta${skip.length?` · saltate perché incomplete: ${skip.join(', ')}`:''}.${dir ? '' : ' Se ne vedi meno, consenti al browser i download multipli per questo sito e riprova.'}`);
   }catch(e){ say(`Download interrotto dopo ${done} di ${files.length}: riprova.`); }
   finally{ btn.disabled = false; }
 }
@@ -2132,7 +2159,7 @@ async function downloadOnePdf(id){
   if(!DL){ say('Download non disponibile qui.'); return; }
   const f = withRecipe(x, r => { const {doc, fn} = buildPdf(r); return {fn, data: doc.output()}; });
   if(!f){ say(`"${x.codice}": ricetta incompleta, aprila e completala prima di scaricarla.`); return; }
-  try{ await DL.save({filename: f.fn, data: f.data}); }catch(e){ say('Download non riuscito, riprova.'); }
+  try{ await DL.save({filename: f.fn, data: f.data}); say(`Salvata: ${f.fn}`); }catch(e){ if(!isAbort(e)) say('Download non riuscito, riprova.'); }
 }
 async function setTrasferita(id, on, box){
   const x = (ARCH||[]).find(d=>d.id===id);
