@@ -1026,11 +1026,14 @@
         <label class="cap-note">Voce (grafico) <select id="impStatsVoce" onchange="renderImpiantoView()" style="min-width:220px;"></select></label>
         <button class="btn-ghost" onclick="downloadImpiantoExcel()">⬇ Scarica Excel</button>
       </div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Confronto operatori — voce selezionata</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Produttività reale — velocità lorda per operatore</h3>
+      <p class="note" style="margin:4px 0 8px;"><strong>Produttività reale = velocità lorda</strong>: metri prodotti ÷ ore totali. Non cambia con come vengono dichiarati fermi e avviamenti, per questo è il dato su cui giudicare. Calcolata sull'anno selezionato (con la rotazione degli ODL, in un anno i lavori si compensano).</p>
+      <div id="impLorda"></div>
+      <h3 class="panel-subtitle" style="margin-top:22px;">Confronto operatori — voce selezionata</h3>
       <div id="impStatsBars"></div>
       <h3 class="panel-subtitle" style="margin-top:18px;">Scostamento velocità vs anno precedente (media impianto)</h3>
       <div id="impStatsYoy"></div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Tabella completa — tutte le voci</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Dati dichiarati — tutte le voci <span class="note" style="font-weight:400;">(fermi, avviamenti e scarti sono inseriti a mano: servono a capire le cause, non a giudicare)</span></h3>
       <div class="table-scroll" id="impStatsTable"></div>
       <details style="margin-top:14px;"><summary class="note" style="cursor:pointer;"><strong>Verifica collegamento operatori → impianto</strong> (perché qualcuno non compare?)</summary>
         <div class="table-scroll" id="impLinkCheck" style="margin-top:8px;"></div>
@@ -1045,11 +1048,14 @@
         <label class="cap-note">Voce (grafico) <select id="turStatsVoce" onchange="renderTurnoView()" style="min-width:220px;"></select></label>
         <button class="btn-ghost" onclick="downloadTurnoExcel()">⬇ Scarica Excel</button>
       </div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Confronto turni — voce selezionata</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Produttività reale — velocità lorda per squadra</h3>
+      <p class="note" style="margin:4px 0 8px;"><strong>Produttività reale = velocità lorda</strong>: metri prodotti ÷ ore totali. Non cambia con come vengono dichiarati fermi e avviamenti, per questo è il dato su cui giudicare. Calcolata sull'anno selezionato (con la rotazione degli ODL, in un anno i lavori si compensano).</p>
+      <div id="turLorda"></div>
+      <h3 class="panel-subtitle" style="margin-top:22px;">Confronto turni — voce selezionata</h3>
       <div id="turStatsBars"></div>
       <h3 class="panel-subtitle" style="margin-top:18px;">Scostamento velocità vs anno precedente (per turno)</h3>
       <div id="turStatsYoy"></div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Tabella completa — tutte le voci</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Dati dichiarati — tutte le voci <span class="note" style="font-weight:400;">(fermi, avviamenti e scarti sono inseriti a mano: servono a capire le cause, non a giudicare)</span></h3>
       <div class="table-scroll" id="turStatsTable"></div>
     </div>
 
@@ -1062,11 +1068,14 @@
         <label class="cap-note">Voce (grafico) <select id="sqStatsVoce" onchange="renderSquadraView()" style="min-width:220px;"></select></label>
         <button class="btn-ghost" onclick="downloadSquadraExcel()">⬇ Scarica Excel</button>
       </div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Confronto operatori — voce selezionata</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Produttività reale — velocità lorda per operatore</h3>
+      <p class="note" style="margin:4px 0 8px;"><strong>Produttività reale = velocità lorda</strong>: metri prodotti ÷ ore totali. Non cambia con come vengono dichiarati fermi e avviamenti, per questo è il dato su cui giudicare. Calcolata sull'anno selezionato (con la rotazione degli ODL, in un anno i lavori si compensano).</p>
+      <div id="sqLorda"></div>
+      <h3 class="panel-subtitle" style="margin-top:22px;">Confronto operatori — voce selezionata</h3>
       <div id="sqStatsBars"></div>
       <h3 class="panel-subtitle" style="margin-top:18px;">Velocità di marcia vs anno precedente (per operatore)</h3>
       <div id="sqStatsYoy"></div>
-      <h3 class="panel-subtitle" style="margin-top:18px;">Tabella completa — tutte le voci</h3>
+      <h3 class="panel-subtitle" style="margin-top:18px;">Dati dichiarati — tutte le voci <span class="note" style="font-weight:400;">(fermi, avviamenti e scarti sono inseriti a mano: servono a capire le cause, non a giudicare)</span></h3>
       <div class="table-scroll" id="sqStatsTable"></div>
     </div>
 
@@ -4574,7 +4583,7 @@ function populateImpTurSelectors(){
     const sel = document.getElementById(id);
     if(!sel) return;
     const prev = sel.value;
-    sel.innerHTML = voci.length ? voci.map(v=>`<option value="${v}" ${(!prev && v==='Velocità di marcia')?'selected':''}>${v}</option>`).join('') : '<option value="">—</option>';
+    sel.innerHTML = voci.length ? voci.map(v=>`<option value="${v}" ${(!prev && v==='Velocità lorda')?'selected':''}>${v}</option>`).join('') : '<option value="">—</option>';
     if(voci.includes(prev)) sel.value = prev;
   });
 }
@@ -4774,6 +4783,43 @@ function renderImpiantoTable(impianto, year){
   html += '</tbody></table>' + impiantoSourceNote(recs);
   el.innerHTML = html;
 }
+// ---- Produttività reale: velocità lorda (metri ÷ ore totali), l'unico dato che non dipende da fermi/avviamenti dichiarati ----
+// items: [{label, lorda, ore, ml, prev}]; refLabel: con chi si confronta (media pesata sulle ore del gruppo)
+function renderLordaPanel(targetId, items, refLabel){
+  const el = document.getElementById(targetId);
+  if(!el) return;
+  const rows = items.filter(x=>x.lorda!=null && isFinite(x.lorda) && x.lorda>0);
+  if(!rows.length){ el.innerHTML = '<p class="empty">Velocità lorda non disponibile nei file caricati per questa scelta.</p>'; return; }
+  const withHours = rows.filter(x=>x.ore>0);
+  const ref = withHours.length === rows.length
+    ? withHours.reduce((a,x)=>a + x.lorda*x.ore, 0) / withHours.reduce((a,x)=>a + x.ore, 0)   // media pesata sulle ore
+    : rows.reduce((a,x)=>a + x.lorda, 0) / rows.length;
+  rows.sort((a,b)=>b.lorda-a.lorda);
+  const max = Math.max(...rows.map(x=>x.lorda)), lo = Math.min(...rows.map(x=>x.lorda)) * 0.93; // barre in scala ristretta: le differenze si vedono
+  const pct = v => (v>=0?'+':'') + v.toLocaleString('it-IT',{minimumFractionDigits:1, maximumFractionDigits:1}) + '%';
+  const fmtM = m => (Math.abs(m)>=1e6 ? (m/1e6).toLocaleString('it-IT',{maximumFractionDigits:2})+' mln' : Math.round(m).toLocaleString('it-IT')) + ' m';
+  el.innerHTML = `<div class="table-scroll"><table class="lorda-table"><thead><tr>
+      <th>${escHtml(refLabel.col)}</th><th style="min-width:180px;">Velocità lorda</th><th>m/min</th><th>vs ${escHtml(refLabel.ref)}</th><th>Metri in più / in meno nell'anno</th><th>vs anno prec.</th></tr></thead><tbody>
+    ${rows.map(x=>{
+      const gap = (x.lorda-ref)/ref*100;
+      const metri = x.ore>0 ? (x.lorda-ref)*x.ore*60 : null;
+      const col = Math.abs(gap) < 1.5 ? 'var(--sub)' : (gap>0 ? 'var(--ok)' : 'var(--danger)');
+      const yoy = (x.prev!=null && x.prev>0) ? (x.lorda-x.prev)/x.prev*100 : null;
+      return `<tr>
+        <td><strong>${escHtml(x.label)}</strong></td>
+        <td><div class="stat-bar-track" style="min-width:140px;"><div class="stat-bar-fill accent" style="width:${max>lo ? Math.max(4,(x.lorda-lo)/(max-lo)*100).toFixed(1) : 100}%"></div></div></td>
+        <td><strong>${x.lorda.toLocaleString('it-IT',{minimumFractionDigits:1, maximumFractionDigits:1})}</strong></td>
+        <td style="color:${col}; font-weight:700;">${pct(gap)}</td>
+        <td style="color:${col};">${metri==null?'—':(metri>=0?'+':'−')+fmtM(Math.abs(metri))}</td>
+        <td style="color:${yoy==null?'var(--sub)':(yoy>=0?'var(--ok)':'var(--danger)')};">${yoy==null?'—':pct(yoy)}</td>
+      </tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="note" style="margin-top:6px;">Riferimento: ${escHtml(refLabel.ref)} = <strong>${ref.toLocaleString('it-IT',{minimumFractionDigits:1, maximumFractionDigits:1})} m/min</strong>${withHours.length===rows.length?' (media pesata sulle ore)':''}. "Metri in più / in meno": quanto avrebbe prodotto in più o in meno, nelle sue ore, rispetto al riferimento. Scostamenti sotto ±1,5% sono nella normale variabilità.</p>`;
+}
+function lordaItem(label, getVal, getPrev){
+  const lorda = getVal('Velocità lorda'), ore = getVal('Ore Generali'), ml = getVal('Qta prodotta ML');
+  return {label, lorda, ore, ml, prev: getPrev ? getPrev('Velocità lorda') : null};
+}
 function renderImpiantoView(){
   const impianto = document.getElementById('impStatsPlant').value;
   const year = Number(document.getElementById('impStatsYear').value) || null;
@@ -4781,6 +4827,7 @@ function renderImpiantoView(){
   if(year) renderImpiantoLinkCheck(year);
   if(!impianto || !year || !voce){
     document.getElementById('impStatsBars').innerHTML = '<p class="empty">Importa almeno un file per iniziare.</p>';
+    const il = document.getElementById('impLorda'); if(il) il.innerHTML = '';
     document.getElementById('impStatsYoy').innerHTML = '';
     document.getElementById('impStatsTable').innerHTML = '';
     return;
@@ -4790,6 +4837,11 @@ function renderImpiantoView(){
     .map(op=>{ const rec = recs.find(r=>r.operatore===op && r.voce===voce); return [op + (rec && rec.derivedFrom ? ' *' : ''), rec?rec.value:null]; })
     .filter(([,v])=>v!=null).sort((a,b)=>b[1]-a[1]);
   renderBarsInto('impStatsBars', bars);
+  const recsPrev = getImpiantoOperators(impianto, year-1);
+  const opsImp = [...new Set(recs.map(r=>r.operatore))];
+  const gv = (list, op) => v => { const r = list.find(x=>x.operatore===op && x.voce===v); return r ? r.value : null; };
+  renderLordaPanel('impLorda', opsImp.map(op=>lordaItem(op, gv(recs, op), v=>{ const r = recsPrev.find(x=>canonicalOperatorName(x.operatore)===canonicalOperatorName(op) && x.voce===v); return r ? r.value : null; })),
+    {col:'Operatore', ref:`media impianto ${impianto}`});
   document.getElementById('impStatsYoy').innerHTML = renderYoyBox([
     ['Velocità di marcia (media impianto)', computeYoyDelta('impianto', impianto, year, 'Velocità di marcia')],
     ['Velocità lorda (media impianto)', computeYoyDelta('impianto', impianto, year, 'Velocità lorda')],
@@ -4801,11 +4853,15 @@ function renderTurnoView(){
   const voce = document.getElementById('turStatsVoce').value;
   if(!year || !voce){
     document.getElementById('turStatsBars').innerHTML = '<p class="empty">Importa almeno un file per iniziare.</p>';
+    const tl = document.getElementById('turLorda'); if(tl) tl.innerHTML = '';
     document.getElementById('turStatsYoy').innerHTML = '';
     document.getElementById('turStatsTable').innerHTML = '';
     return;
   }
   renderBarsInto('turStatsBars', buildGroupedStats('turno', year, voce));
+  const teams = [...new Set(OPERATOR_RECORDS.filter(r=>r.dimension==='turno' && r.year===year && r.operatore==='__TOTALE__').map(r=>r.groupKey))].sort();
+  renderLordaPanel('turLorda', teams.map(t=>lordaItem(`Squadra ${t}`, v=>getGroupVoceValue('turno', t, year, v), v=>getGroupVoceValue('turno', t, year-1, v))),
+    {col:'Squadra', ref:'media del reparto'});
   const rows = [];
   ['A','B','C'].forEach(t=>{
     rows.push([`Turno ${t} — Velocità di marcia`, computeYoyDelta('turno', t, year, 'Velocità di marcia')]);
@@ -4837,6 +4893,7 @@ function renderSquadraView(){
   const recs = (team && year) ? getSquadraOperators(team, year) : [];
   if(!recs.length || !voce){
     document.getElementById('sqStatsBars').innerHTML = '<p class="empty">' + (team ? 'Nessun dato per operatore per questa squadra/anno.' : 'Importa un file per squadra (es. "2026_squadra_c.xlsx") per vedere i macchinisti a confronto.') + '</p>';
+    const sl = document.getElementById('sqLorda'); if(sl) sl.innerHTML = '';
     document.getElementById('sqStatsYoy').innerHTML = '';
     document.getElementById('sqStatsTable').innerHTML = '';
     return;
@@ -4848,6 +4905,7 @@ function renderSquadraView(){
     return rec ? rec.value : null;
   };
   renderBarsInto('sqStatsBars', ops.map(op=>[op, val(op, year, voce)]).filter(([,v])=>v!=null).sort((a,b)=>b[1]-a[1]));
+  renderLordaPanel('sqLorda', ops.map(op=>lordaItem(op, v=>val(op, year, v), v=>val(op, year-1, v))), {col:'Operatore', ref:`media squadra ${team}`});
   document.getElementById('sqStatsYoy').innerHTML = renderYoyBox(ops.map(op=>{
     const curr = val(op, year, 'Velocità di marcia'), prev = val(op, year-1, 'Velocità di marcia');
     return [op, {curr, prev, delta:(curr!=null && prev!=null) ? ((curr-prev)/(prev||1))*100 : null}];
@@ -4881,12 +4939,12 @@ function renderOperatorCard(){
   const mine = OPERATOR_RECORDS.filter(r=>r.operatore!=='__TOTALE__' && canonicalOperatorName(r.operatore)===name);
   const sources = operatorCardSources(mine, year);
   if(!sources.length){ el.innerHTML = `<p class="empty">Nessun dato per ${escHtml(name)} nel ${year}.</p>`; return; }
-  const voci = [...new Set(mine.filter(r=>r.year===year).map(r=>r.voce))];
+  const voci = [...new Set(mine.filter(r=>r.year===year).map(r=>r.voce))].sort((a,b)=>(b==='Velocità lorda')-(a==='Velocità lorda'));
   const get = (src, y, v)=>{ const [d,k] = src.split('|'); const r = mine.find(x=>x.dimension===d && x.groupKey===k && x.year===y && x.voce===v); return r ? r.value : null; };
   const label = src=>{ const [d,k] = src.split('|'); return d==='turno' ? `Squadra ${k}` : `Impianto ${k}`; };
   let html = `<table><thead><tr><th>Voce</th>${sources.map(src=>`<th>${label(src)}</th><th>vs ${year-1}</th>`).join('')}</tr></thead><tbody>`;
   voci.forEach(v=>{
-    html += `<tr><td><strong>${escHtml(v)}</strong></td>` + sources.map(src=>{
+    html += `<tr${v==='Velocità lorda'?' style="background:var(--surface-2,#f4f1ea);"':''}><td><strong>${escHtml(v)}${v==='Velocità lorda'?' <span class="note">(produttività reale)</span>':''}</strong></td>` + sources.map(src=>{
       const c = get(src, year, v), p = get(src, year-1, v);
       const d = (c!=null && p!=null && p!==0) ? ((c-p)/p)*100 : null;
       const col = d==null ? 'var(--sub)' : (d>=0 ? 'var(--ok)' : 'var(--danger)');
